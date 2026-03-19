@@ -54,7 +54,10 @@ public sealed class MxRecord : IEquatable<MxRecord>
     /// <inheritdoc />
     public override int GetHashCode()
     {
-        return HashCode.Combine(Exchange, Priority);
+        unchecked
+        {
+            return ((Exchange?.GetHashCode() ?? 0) * 397) ^ Priority.GetHashCode();
+        }
     }
     
     /// <inheritdoc />

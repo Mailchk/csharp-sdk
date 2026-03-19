@@ -50,7 +50,7 @@ internal sealed class MailchkHttpClient : IMailchkHttpClient
         where TRequest : class
         where TResponse : class
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_disposed) throw new ObjectDisposedException(nameof(MailchkHttpClient));
         
         var json = JsonSerializer.Serialize(request, _jsonOptions);
         using var content = new StringContent(json, Encoding.UTF8, ContentType);
@@ -64,7 +64,7 @@ internal sealed class MailchkHttpClient : IMailchkHttpClient
     public async Task<TResponse> GetAsync<TResponse>(string endpoint, CancellationToken cancellationToken = default)
         where TResponse : class
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_disposed) throw new ObjectDisposedException(nameof(MailchkHttpClient));
         
         using var response = await _httpClient.GetAsync(endpoint, cancellationToken).ConfigureAwait(false);
         
@@ -74,7 +74,7 @@ internal sealed class MailchkHttpClient : IMailchkHttpClient
     private async Task<TResponse> HandleResponseAsync<TResponse>(HttpResponseMessage response, CancellationToken cancellationToken)
         where TResponse : class
     {
-        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var responseBody = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         
         if (!response.IsSuccessStatusCode)
         {
@@ -101,7 +101,7 @@ internal sealed class MailchkHttpClient : IMailchkHttpClient
             case HttpStatusCode.Unauthorized:
                 throw new AuthenticationException("Invalid API key or unauthorized access");
                 
-            case HttpStatusCode.TooManyRequests:
+            case (HttpStatusCode)429:
                 var retryAfter = GetRetryAfterSeconds(headers);
                 throw new RateLimitException("Rate limit exceeded", retryAfter);
                 

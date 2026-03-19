@@ -64,15 +64,20 @@ public class MailchkClientTests
     [InlineData("test.email+tag@domain.co.uk")]
     [InlineData("user123@test-domain.org")]
     [InlineData("a@b.co")]
-    public void ValidateAsync_WithValidEmailFormat_ShouldNotThrowFormatException(string validEmail)
+    public async Task ValidateAsync_WithValidEmailFormat_ShouldNotThrowFormatException(string validEmail)
     {
         // Arrange
         using var client = new MailchkClient("test-key");
 
         // Act & Assert - Should not throw ArgumentException for format
         // (Will throw for network/HTTP issues, but not format validation)
-        var action = () => client.ValidateAsync(validEmail);
-        action.Should().NotThrow<ArgumentException>();
+        var action = async () =>
+        {
+            try { await client.ValidateAsync(validEmail); }
+            catch (ArgumentException) { throw; }
+            catch { /* network errors expected */ }
+        };
+        await action.Should().NotThrowAsync<ArgumentException>();
     }
 
     [Fact]
@@ -172,8 +177,13 @@ public class MailchkClientTests
 
         // Act & Assert - Should not throw ArgumentException for format validation
         // (Will throw for network/HTTP issues, but not format validation)
-        var action = () => client.ValidateBulkAsync(emails);
-        action.Should().NotThrow<ArgumentException>();
+        var action = async () =>
+        {
+            try { await client.ValidateBulkAsync(emails); }
+            catch (ArgumentException) { throw; }
+            catch { /* network errors expected */ }
+        };
+        await action.Should().NotThrowAsync<ArgumentException>();
     }
 
     [Fact]
@@ -210,7 +220,7 @@ public class MailchkClientTests
         await client.Invoking(c => c.ValidateAsync("test@example.com"))
             .Should().ThrowAsync<ObjectDisposedException>();
 
-        await client.Invoking(c => c.GetUsageAsync())
+        await client.Invoking(c => c.ValidateBulkAsync(new[] { "test@example.com" }))
             .Should().ThrowAsync<ObjectDisposedException>();
     }
 
@@ -218,14 +228,19 @@ public class MailchkClientTests
     [InlineData("  test@example.com  ")]
     [InlineData("TEST@EXAMPLE.COM")]
     [InlineData("Test@Example.Com")]
-    public void ValidateAsync_ShouldNormalizeEmail(string email)
+    public async Task ValidateAsync_ShouldNormalizeEmail(string email)
     {
         // Arrange
         using var client = new MailchkClient("test-key");
 
         // Act & Assert - Should not throw for normalization
-        var action = () => client.ValidateAsync(email);
-        action.Should().NotThrow<ArgumentException>();
+        var action = async () =>
+        {
+            try { await client.ValidateAsync(email); }
+            catch (ArgumentException) { throw; }
+            catch { /* network errors expected */ }
+        };
+        await action.Should().NotThrowAsync<ArgumentException>();
     }
 
     [Fact]
@@ -287,9 +302,9 @@ public class MailchkClientTests
             options.ApiKey = ""; // Invalid
         });
 
-        // Act & Assert
+        // Act & Assert - DI wraps validation errors in OptionsValidationException
         var action = () => services.BuildServiceProvider().GetRequiredService<IMailchkClient>();
-        action.Should().Throw<ArgumentException>();
+        action.Should().Throw<Exception>().WithMessage("*API key*");
     }
 
     [Fact]
@@ -320,7 +335,7 @@ public class MailchkClientTests
     [InlineData(1)]
     [InlineData(50)]
     [InlineData(100)]
-    public void ValidateBulkAsync_WithValidCount_ShouldNotThrowCountException(int count)
+    public async Task ValidateBulkAsync_WithValidCount_ShouldNotThrowCountException(int count)
     {
         // Arrange
         using var client = new MailchkClient("test-key");
@@ -329,7 +344,12 @@ public class MailchkClientTests
             .ToList();
 
         // Act & Assert
-        var action = () => client.ValidateBulkAsync(emails);
-        action.Should().NotThrow<ArgumentException>();
+        var action = async () =>
+        {
+            try { await client.ValidateBulkAsync(emails); }
+            catch (ArgumentException) { throw; }
+            catch { /* network errors expected */ }
+        };
+        await action.Should().NotThrowAsync<ArgumentException>();
     }
 }

@@ -54,17 +54,17 @@ public sealed class MailchkClient : IMailchkClient
     /// <inheritdoc />
     public async Task<ValidationResult> ValidateAsync(string email, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_disposed) throw new ObjectDisposedException(nameof(MailchkClient));
         ValidateEmailParameter(email);
-        
-        var request = new { email = email.Trim().ToLowerInvariant() };
-        return await _httpClient.PostAsync<object, ValidationResult>("/check", request, cancellationToken).ConfigureAwait(false);
+
+        var encodedEmail = Uri.EscapeDataString(email.Trim().ToLowerInvariant());
+        return await _httpClient.GetAsync<ValidationResult>($"/check?email={encodedEmail}", cancellationToken).ConfigureAwait(false);
     }
     
     /// <inheritdoc />
     public async Task<BulkValidationResult> ValidateBulkAsync(IEnumerable<string> emails, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_disposed) throw new ObjectDisposedException(nameof(MailchkClient));
         
         var emailList = emails?.ToList() ?? throw new ArgumentNullException(nameof(emails));
         ValidateEmailsParameter(emailList);
@@ -101,13 +101,6 @@ public sealed class MailchkClient : IMailchkClient
     {
         var result = await ValidateAsync(email, cancellationToken).ConfigureAwait(false);
         return result.DeliverabilityScore;
-    }
-    
-    /// <inheritdoc />
-    public async Task<UsageInfo> GetUsageAsync(CancellationToken cancellationToken = default)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        return await _httpClient.GetAsync<UsageInfo>("/usage", cancellationToken).ConfigureAwait(false);
     }
     
     private static void ValidateEmailParameter(string email)

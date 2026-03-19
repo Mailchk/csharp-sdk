@@ -104,9 +104,12 @@ public class MxRecordTests
 
         // Act & Assert
         record.Equals(null).Should().BeFalse();
-        record.Equals((object?)null).Should().BeFalse();
-        (record == null).Should().BeFalse();
-        (record != null).Should().BeTrue();
+        object? nullObj = null;
+        record!.Equals(nullObj).Should().BeFalse();
+        bool equalsNull = record == null;
+        equalsNull.Should().BeFalse();
+        bool notEqualsNull = record != null;
+        notEqualsNull.Should().BeTrue();
     }
 
     [Fact]
@@ -118,8 +121,9 @@ public class MxRecordTests
         // Act & Assert
         record.Equals(record).Should().BeTrue();
         record.Equals((object)record).Should().BeTrue();
-        (record == record).Should().BeTrue();
-        (record != record).Should().BeFalse();
+        var sameRef = record;
+        (record == sameRef).Should().BeTrue();
+        (record != sameRef).Should().BeFalse();
     }
 
     [Fact]

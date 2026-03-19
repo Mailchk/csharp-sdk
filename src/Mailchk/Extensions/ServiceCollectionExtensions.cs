@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Mailchk.Http;
+using Mailchk.Models;
 
 namespace Mailchk.Extensions;
 
@@ -29,15 +30,15 @@ public static class ServiceCollectionExtensions
     /// <returns>The <see cref="IServiceCollection"/> so that additional calls can be chained.</returns>
     public static IServiceCollection AddMailchk(this IServiceCollection services, Action<MailchkOptions> configureOptions)
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(configureOptions);
-        
+        if (services == null) throw new ArgumentNullException(nameof(services));
+        if (configureOptions == null) throw new ArgumentNullException(nameof(configureOptions));
+
         // Configure options
         services.Configure(configureOptions);
-        
+
         // Validate options
         services.AddSingleton<IValidateOptions<MailchkOptions>, MailchkOptionsValidator>();
-        
+
         // Register HTTP client
         services.AddHttpClient<IMailchkClient, MailchkClientWithFactory>((serviceProvider, httpClient) =>
         {
@@ -61,9 +62,9 @@ public static class ServiceCollectionExtensions
     /// <returns>The <see cref="IServiceCollection"/> so that additional calls can be chained.</returns>
     public static IServiceCollection AddMailchk(this IServiceCollection services, string httpClientName, Action<MailchkOptions> configureOptions)
     {
-        ArgumentNullException.ThrowIfNull(services);
-        ArgumentNullException.ThrowIfNull(httpClientName);
-        ArgumentNullException.ThrowIfNull(configureOptions);
+        if (services == null) throw new ArgumentNullException(nameof(services));
+        if (httpClientName == null) throw new ArgumentNullException(nameof(httpClientName));
+        if (configureOptions == null) throw new ArgumentNullException(nameof(configureOptions));
         
         // Configure options
         services.Configure(configureOptions);
@@ -148,9 +149,6 @@ internal sealed class MailchkClientWithFactory : IMailchkClient
     
     public Task<int> GetDeliverabilityScoreAsync(string email, CancellationToken cancellationToken = default) 
         => _client.GetDeliverabilityScoreAsync(email, cancellationToken);
-    
-    public Task<UsageInfo> GetUsageAsync(CancellationToken cancellationToken = default) 
-        => _client.GetUsageAsync(cancellationToken);
     
     public void Dispose() => _client.Dispose();
 }

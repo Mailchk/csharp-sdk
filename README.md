@@ -122,6 +122,7 @@ var emails = new[]
 
 var result = await client.ValidateBulkAsync(emails);
 
+// Summary counts are computed by the SDK from the results list
 Console.WriteLine($"Total: {result.Total}");
 Console.WriteLine($"Valid: {result.Valid}");
 Console.WriteLine($"Invalid: {result.Invalid}");
@@ -132,17 +133,6 @@ foreach (var r in result.Results)
     var status = r.Valid ? "PASS" : "FAIL";
     Console.WriteLine($"{r.Email}: {status} (risk: {r.RiskScore}, deliverability: {r.DeliverabilityScore})");
 }
-```
-
-### Check Usage
-
-```csharp
-var usage = await client.GetUsageAsync();
-
-Console.WriteLine($"Used: {usage.Used}/{usage.Limit}");
-Console.WriteLine($"Remaining: {usage.Remaining}");
-Console.WriteLine($"Resets: {usage.ResetDate}");
-Console.WriteLine($"Usage: {usage.GetPercentageUsed():F1}%");
 ```
 
 ### Using Statement
@@ -413,10 +403,45 @@ var result = await retryPolicy.ExecuteAsync(async () =>
 - .NET 5.0 or higher
 - Valid Mailchk API key ([Get one free](https://mailchk.io))
 
+## Installing the .NET SDK (Development)
+
+To build or run tests locally you need the **.NET 6 SDK** or later.
+
+### Windows
+
+Download and install from the official page: https://dotnet.microsoft.com/download/dotnet/6.0
+
+To verify installation:
+```powershell
+dotnet --version
+```
+
+If `dotnet` is not recognised after installation, add it to your PATH:
+```powershell
+# Run as Administrator
+[Environment]::SetEnvironmentVariable(
+    "PATH",
+    "$env:PATH;C:\Program Files\dotnet",
+    "Machine"
+)
+```
+Then restart your terminal.
+
+### Running Tests
+
+```powershell
+dotnet test --logger "console;verbosity=detailed" | Tee-Object test-output.txt
+```
+
+Or from a folder that doesn't have `dotnet` on the PATH, use the full path:
+```powershell
+& "C:\Program Files\dotnet\dotnet.exe" test --logger "console;verbosity=detailed" | Tee-Object test-output.txt
+```
+
 ## Dependencies
 
 This SDK uses the following dependencies:
-- `System.Text.Json` (6.0.0+) - JSON serialization
+- `System.Text.Json` (8.0.0+) - JSON serialization (includes `SnakeCaseLower` naming policy)
 - `Microsoft.Extensions.DependencyInjection.Abstractions` (6.0.0+) - DI support
 - `Microsoft.Extensions.Http` (6.0.0+) - HttpClient factory
 - `Microsoft.Extensions.Options` (6.0.0+) - Options pattern

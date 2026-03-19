@@ -62,12 +62,13 @@ public class MailchkClientIntegrationTests : IDisposable
             alias_type = (string?)null
         };
 
+        // The actual API is GET /v1/check?email=...
         _server
             .Given(Request.Create()
                 .WithPath("/check")
-                .WithMethod("POST")
-                .WithHeader("X-API-Key", "test-api-key")
-                .WithHeader("Content-Type", "application/json"))
+                .UsingGet()
+                .WithParam("email", "user@example.com")
+                .WithHeader("X-API-Key", "test-api-key"))
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
                 .WithHeader("Content-Type", "application/json")
@@ -137,7 +138,10 @@ public class MailchkClientIntegrationTests : IDisposable
         };
 
         _server
-            .Given(Request.Create().WithPath("/check").WithMethod("POST"))
+            .Given(Request.Create()
+                .WithPath("/check")
+                .UsingGet()
+                .WithParam("email", "temp@tempmail.com"))
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
                 .WithBodyAsJson(expectedResponse));
@@ -166,12 +170,10 @@ public class MailchkClientIntegrationTests : IDisposable
     public async Task ValidateBulkAsync_WithMultipleEmails_ShouldReturnBulkResult()
     {
         // Arrange
+        // The actual API returns {"results": [...]} only — no total/valid/invalid/disposable summary.
+        // Summary counts are computed by the SDK from the results list.
         var expectedResponse = new
         {
-            total = 3,
-            valid = 2,
-            invalid = 1,
-            disposable = 1,
             results = new[]
             {
                 new
@@ -189,7 +191,7 @@ public class MailchkClientIntegrationTests : IDisposable
                     risk_score = "low",
                     risk_factors = new[] { "free_provider" },
                     reason = (string?)null,
-                    email_provider = "Gmail",
+                    email_provider = (string?)"Gmail",
                     deliverability_score = 90,
                     spf = "pass",
                     dmarc = "pass",
@@ -212,7 +214,7 @@ public class MailchkClientIntegrationTests : IDisposable
                     risk_score = "low",
                     risk_factors = new string[0],
                     reason = (string?)null,
-                    email_provider = "Custom",
+                    email_provider = (string?)"Custom",
                     deliverability_score = 95,
                     spf = "pass",
                     dmarc = "fail",
@@ -234,7 +236,7 @@ public class MailchkClientIntegrationTests : IDisposable
                     did_you_mean = "",
                     risk_score = "critical",
                     risk_factors = new[] { "disposable_domain", "no_mx_records" },
-                    reason = "No MX records found",
+                    reason = (string?)"No MX records found",
                     email_provider = (string?)null,
                     deliverability_score = 5,
                     spf = "none",
@@ -247,7 +249,7 @@ public class MailchkClientIntegrationTests : IDisposable
         };
 
         _server
-            .Given(Request.Create().WithPath("/check/bulk").WithMethod("POST"))
+            .Given(Request.Create().WithPath("/check/bulk").UsingPost())
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
                 .WithBodyAsJson(expectedResponse));
@@ -258,11 +260,13 @@ public class MailchkClientIntegrationTests : IDisposable
 
         // Assert
         result.Should().NotBeNull();
+        result.Results.Should().HaveCount(3);
+
+        // Summary counts are computed by the SDK from the results list
         result.Total.Should().Be(3);
         result.Valid.Should().Be(2);
         result.Invalid.Should().Be(1);
         result.Disposable.Should().Be(1);
-        result.Results.Should().HaveCount(3);
 
         result.GetValidPercentage().Should().BeApproximately(66.67, 0.01);
         result.GetDisposablePercentage().Should().BeApproximately(33.33, 0.01);
@@ -285,46 +289,11 @@ public class MailchkClientIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task GetUsageAsync_ShouldReturnUsageInfo()
-    {
-        // Arrange
-        var expectedResponse = new
-        {
-            plan = "pro",
-            used = 750,
-            limit = 1000,
-            remaining = 250,
-            reset_date = "2024-12-01T10:30:00"
-        };
-
-        _server
-            .Given(Request.Create().WithPath("/usage").WithMethod("GET"))
-            .RespondWith(Response.Create()
-                .WithStatusCode(HttpStatusCode.OK)
-                .WithBodyAsJson(expectedResponse));
-
-        // Act
-        var result = await _client.GetUsageAsync();
-
-        // Assert
-        result.Should().NotBeNull();
-        result.Plan.Should().Be("pro");
-        result.Used.Should().Be(750);
-        result.Limit.Should().Be(1000);
-        result.Remaining.Should().Be(250);
-        result.ResetDate.Should().Be("2024-12-01T10:30:00");
-
-        result.GetPercentageUsed().Should().BeApproximately(75.0, 0.01);
-        result.IsQuotaNearlyExhausted().Should().BeFalse();
-        result.IsQuotaExhausted().Should().BeFalse();
-    }
-
-    [Fact]
     public async Task ValidateAsync_WhenUnauthorized_ShouldThrowAuthenticationException()
     {
         // Arrange
         _server
-            .Given(Request.Create().WithPath("/check").WithMethod("POST"))
+            .Given(Request.Create().WithPath("/check").UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.Unauthorized)
                 .WithBodyAsJson(new { error = "Invalid API key", code = "AUTHENTICATION_FAILED" }));
@@ -340,7 +309,7 @@ public class MailchkClientIntegrationTests : IDisposable
     {
         // Arrange
         _server
-            .Given(Request.Create().WithPath("/check").WithMethod("POST"))
+            .Given(Request.Create().WithPath("/check").UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.TooManyRequests)
                 .WithHeader("Retry-After", "60")
@@ -349,7 +318,7 @@ public class MailchkClientIntegrationTests : IDisposable
         // Act & Assert
         var exception = await _client.Invoking(c => c.ValidateAsync("test@example.com"))
             .Should().ThrowAsync<RateLimitException>();
-        
+
         exception.Which.RetryAfter.Should().Be(60);
     }
 
@@ -358,13 +327,13 @@ public class MailchkClientIntegrationTests : IDisposable
     {
         // Arrange
         _server
-            .Given(Request.Create().WithPath("/check").WithMethod("POST"))
+            .Given(Request.Create().WithPath("/check").UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.BadRequest)
                 .WithBodyAsJson(new { message = "Invalid email format", code = "VALIDATION_ERROR" }));
 
-        // Act & Assert
-        await _client.Invoking(c => c.ValidateAsync("invalid-email"))
+        // Act & Assert - use a valid-format email so local validation passes and mock 400 triggers
+        await _client.Invoking(c => c.ValidateAsync("test@example.com"))
             .Should().ThrowAsync<ValidationException>()
             .WithMessage("Invalid email format");
     }
@@ -374,7 +343,7 @@ public class MailchkClientIntegrationTests : IDisposable
     {
         // Arrange
         _server
-            .Given(Request.Create().WithPath("/check").WithMethod("POST"))
+            .Given(Request.Create().WithPath("/check").UsingGet())
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.InternalServerError)
                 .WithBodyAsJson(new { error = "Internal server error" }));
@@ -382,7 +351,7 @@ public class MailchkClientIntegrationTests : IDisposable
         // Act & Assert
         var exception = await _client.Invoking(c => c.ValidateAsync("test@example.com"))
             .Should().ThrowAsync<ApiException>();
-        
+
         exception.Which.StatusCode.Should().Be(500);
     }
 
@@ -415,7 +384,10 @@ public class MailchkClientIntegrationTests : IDisposable
         };
 
         _server
-            .Given(Request.Create().WithPath("/check").WithMethod("POST"))
+            .Given(Request.Create()
+                .WithPath("/check")
+                .UsingGet()
+                .WithParam("email", "temp@tempmail.com"))
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
                 .WithBodyAsJson(expectedResponse));
@@ -456,7 +428,10 @@ public class MailchkClientIntegrationTests : IDisposable
         };
 
         _server
-            .Given(Request.Create().WithPath("/check").WithMethod("POST"))
+            .Given(Request.Create()
+                .WithPath("/check")
+                .UsingGet()
+                .WithParam("email", "user@example.com"))
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
                 .WithBodyAsJson(expectedResponse));
@@ -497,7 +472,10 @@ public class MailchkClientIntegrationTests : IDisposable
         };
 
         _server
-            .Given(Request.Create().WithPath("/check").WithMethod("POST"))
+            .Given(Request.Create()
+                .WithPath("/check")
+                .UsingGet()
+                .WithParam("email", "test@example.com"))
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
                 .WithBodyAsJson(expectedResponse));
@@ -538,7 +516,10 @@ public class MailchkClientIntegrationTests : IDisposable
         };
 
         _server
-            .Given(Request.Create().WithPath("/check").WithMethod("POST"))
+            .Given(Request.Create()
+                .WithPath("/check")
+                .UsingGet()
+                .WithParam("email", "test@example.com"))
             .RespondWith(Response.Create()
                 .WithStatusCode(HttpStatusCode.OK)
                 .WithBodyAsJson(expectedResponse));
@@ -548,5 +529,146 @@ public class MailchkClientIntegrationTests : IDisposable
 
         // Assert
         result.Should().Be(85);
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithAliasedEmail_ShouldReturnAliasInfo()
+    {
+        // Arrange
+        var expectedResponse = new
+        {
+            email = "user+tag@gmail.com",
+            domain = "gmail.com",
+            valid = true,
+            disposable = false,
+            scam_domain = false,
+            mx_exists = true,
+            mx_records = new object[0],
+            blacklisted_mx = false,
+            free_email = true,
+            did_you_mean = "",
+            risk_score = "low",
+            risk_factors = new[] { "free_provider" },
+            reason = (string?)null,
+            email_provider = "Gmail",
+            deliverability_score = 85,
+            spf = "pass",
+            dmarc = "pass",
+            normalized_email = "user@gmail.com",
+            is_aliased = true,
+            alias_type = "plus_addressing"
+        };
+
+        _server
+            .Given(Request.Create()
+                .WithPath("/check")
+                .UsingGet()
+                .WithParam("email", "user+tag@gmail.com"))
+            .RespondWith(Response.Create()
+                .WithStatusCode(HttpStatusCode.OK)
+                .WithBodyAsJson(expectedResponse));
+
+        // Act
+        var result = await _client.ValidateAsync("user+tag@gmail.com");
+
+        // Assert
+        result.IsAliased.Should().BeTrue();
+        result.AliasType.Should().Be("plus_addressing");
+        result.NormalizedEmail.Should().Be("user@gmail.com");
+        result.Email.Should().Be("user+tag@gmail.com");
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithScamDomain_ShouldReturnScamInfo()
+    {
+        // Arrange
+        var expectedResponse = new
+        {
+            email = "user@scam-domain.com",
+            domain = "scam-domain.com",
+            valid = false,
+            disposable = false,
+            scam_domain = true,
+            mx_exists = true,
+            mx_records = new object[0],
+            blacklisted_mx = false,
+            free_email = false,
+            did_you_mean = "",
+            risk_score = "critical",
+            risk_factors = new[] { "scam_domain" },
+            reason = "Known scam domain",
+            email_provider = (string?)null,
+            deliverability_score = 0,
+            spf = "none",
+            dmarc = "none",
+            normalized_email = "user@scam-domain.com",
+            is_aliased = false,
+            alias_type = (string?)null
+        };
+
+        _server
+            .Given(Request.Create()
+                .WithPath("/check")
+                .UsingGet()
+                .WithParam("email", "user@scam-domain.com"))
+            .RespondWith(Response.Create()
+                .WithStatusCode(HttpStatusCode.OK)
+                .WithBodyAsJson(expectedResponse));
+
+        // Act
+        var result = await _client.ValidateAsync("user@scam-domain.com");
+
+        // Assert
+        result.ScamDomain.Should().BeTrue();
+        result.RiskScore.Should().Be("critical");
+        result.RiskFactors.Should().Contain("scam_domain");
+        result.Valid.Should().BeFalse();
+        result.IsHighRisk().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ValidateAsync_WithTypo_ShouldReturnSuggestion()
+    {
+        // Arrange
+        var expectedResponse = new
+        {
+            email = "user@gmial.com",
+            domain = "gmial.com",
+            valid = false,
+            disposable = false,
+            scam_domain = false,
+            mx_exists = false,
+            mx_records = new object[0],
+            blacklisted_mx = false,
+            free_email = false,
+            did_you_mean = "gmail.com",
+            risk_score = "high",
+            risk_factors = new[] { "possible_typo", "no_mx_records" },
+            reason = "Domain not found",
+            email_provider = (string?)null,
+            deliverability_score = 10,
+            spf = "none",
+            dmarc = "none",
+            normalized_email = "user@gmial.com",
+            is_aliased = false,
+            alias_type = (string?)null
+        };
+
+        _server
+            .Given(Request.Create()
+                .WithPath("/check")
+                .UsingGet()
+                .WithParam("email", "user@gmial.com"))
+            .RespondWith(Response.Create()
+                .WithStatusCode(HttpStatusCode.OK)
+                .WithBodyAsJson(expectedResponse));
+
+        // Act
+        var result = await _client.ValidateAsync("user@gmial.com");
+
+        // Assert
+        result.DidYouMean.Should().Be("gmail.com");
+        result.RiskFactors.Should().Contain("possible_typo");
+        result.MxExists.Should().BeFalse();
     }
 }

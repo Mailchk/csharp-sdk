@@ -55,10 +55,4 @@ public interface IMailchkClient : IDisposable
     /// <returns>The deliverability score (0-100).</returns>
     Task<int> GetDeliverabilityScoreAsync(string email, CancellationToken cancellationToken = default);
     
-    /// <summary>
-    /// Gets current API usage and quota information asynchronously.
-    /// </summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The usage information.</returns>
-    Task<UsageInfo> GetUsageAsync(CancellationToken cancellationToken = default);
 }
